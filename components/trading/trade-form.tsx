@@ -12,6 +12,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { type Coin } from "@/lib/store";
+import { useOrdersStore } from "@/lib/orders-store";
+import { useBalanceStore } from "@/lib/balance-store";
 
 interface TradeFormProps {
   selectedCoin: Coin;
@@ -19,6 +21,7 @@ interface TradeFormProps {
   liveChange: number;
   onPriceClick?: (price: number) => void;
   selectedPrice?: number | null;
+  isLoading?: boolean;
 }
 
 export function TradeForm({
@@ -27,15 +30,33 @@ export function TradeForm({
   liveChange,
   onPriceClick,
   selectedPrice,
+  isLoading,
 }: TradeFormProps) {
-  const [amount, setAmount] = useState("25.76");
+  // Initialize amount based on available balance and slider (10% default)
+  const [amount, setAmount] = useState(() => {
+    // Will be updated when availableBalance is available
+    return "0";
+  });
   const [orderType, setOrderType] = useState("Limit");
-  const [price, setPrice] = useState(livePrice);
+  const [price, setPrice] = useState(0);
   const [timeInForce, setTimeInForce] = useState("GTC");
   const [leverageValue, setLeverageValue] = useState(1);
   const [sliderValue, setSliderValue] = useState(10);
-  const [useSecondaryCurrency, setUseSecondaryCurrency] = useState(true);
+  // Always use USDT for amount input
+  const useSecondaryCurrency = true;
   const [activeTab, setActiveTab] = useState("buy");
+
+  // Get balance store values
+  const addOrder = useOrdersStore((state) => state.addOrder);
+  const availableBalance = useBalanceStore((state) => state.availableBalance);
+  const getFormattedAvailableBalance = useBalanceStore((state) => state.getFormattedAvailableBalance);
+
+  // Update price when livePrice changes from WebSocket (only if valid)
+  useEffect(() => {
+    if (livePrice > 0 && !selectedPrice) {
+      setPrice(livePrice);
+    }
+  }, [livePrice, selectedPrice]);
 
   // Update price when selectedPrice changes from order book click
   useEffect(() => {
@@ -44,25 +65,64 @@ export function TradeForm({
     }
   }, [selectedPrice]);
 
-  const leverageOptions = [1, 2, 5, 10, 20, 50, 100];
-  const leverage = leverageOptions[leverageValue] || "1x";
-
-  const handleCurrencySwitch = () => {
-    if (!useSecondaryCurrency) {
-      // Switching from coin to USDT
-      const usdtAmount = (Number.parseFloat(amount || "0") * livePrice).toFixed(
-        2
-      );
-      setAmount(usdtAmount);
-    } else {
-      // Switching from USDT to coin
-      const coinAmount = (Number.parseFloat(amount || "0") / livePrice).toFixed(
-        8
-      );
-      setAmount(coinAmount);
+  // Initialize amount based on available balance and default slider value (10%)
+  useEffect(() => {
+    if (availableBalance > 0 && (amount === "0" || amount === "") && !isLoading && livePrice > 0) {
+      const initialAmount = ((availableBalance * sliderValue) / 100).toFixed(2);
+      setAmount(initialAmount);
     }
-    setUseSecondaryCurrency(!useSecondaryCurrency);
+  }, [availableBalance, sliderValue, isLoading, livePrice, amount]);
+
+  const leverageOptions = [1, 2, 5, 10, 20, 50, 100];
+  const leverage = leverageOptions[leverageValue] || 1;
+
+  const handleBuy = () => {
+    if (isLoading || livePrice === 0 || !amount || Number.parseFloat(amount) === 0) return;
+
+    // Amount input represents margin in USDT
+    const margin = Number.parseFloat(amount);
+    const totalValue = margin * leverage; // Total position value = margin * leverage
+    const orderPrice = orderType === "Market" ? livePrice : price;
+    const orderAmount = totalValue / orderPrice; // Convert total value to coin units
+
+    // Pass current price to check if order should be filled immediately
+    addOrder({
+      symbol: selectedCoin.symbol,
+      name: selectedCoin.name,
+      type: "buy",
+      orderType: orderType as "Limit" | "Market",
+      amount: orderAmount,
+      price: orderPrice,
+      leverage: leverage,
+      margin: margin,
+      totalValue: totalValue,
+    }, livePrice);
   };
+
+  const handleSell = () => {
+    if (isLoading || livePrice === 0 || !amount || Number.parseFloat(amount) === 0) return;
+
+    // Amount input represents margin in USDT
+    const margin = Number.parseFloat(amount);
+    const totalValue = margin * leverage; // Total position value = margin * leverage
+    const orderPrice = orderType === "Market" ? livePrice : price;
+    const orderAmount = totalValue / orderPrice; // Convert total value to coin units
+
+    // Pass current price to check if order should be filled immediately
+    addOrder({
+      symbol: selectedCoin.symbol,
+      name: selectedCoin.name,
+      type: "sell",
+      orderType: orderType as "Limit" | "Market",
+      amount: orderAmount,
+      price: orderPrice,
+      leverage: leverage,
+      margin: margin,
+      totalValue: totalValue,
+    }, livePrice);
+  };
+
+  // Currency switching removed - always use USDT
 
   return (
     <div className="flex-1 flex flex-col gap-3 max-w-[62%]">
@@ -162,10 +222,10 @@ export function TradeForm({
       <div className="flex flex-col gap-1">
         <div className="flex justify-between items-center">
           <div className="text-[10px] text-muted-foreground uppercase">
-            Amount ({selectedCoin.symbol})
+            Amount (USDT)
           </div>
           <div className="text-[10px] text-muted-foreground">
-            Avl: <span className="text-accent font-bold">247.91 USDT</span>
+            Avl : <span className="text-accent font-bold ml-1">{getFormattedAvailableBalance()}</span>
           </div>
         </div>
         <div className="flex gap-2 items-end">
@@ -193,17 +253,15 @@ export function TradeForm({
               <div
                 className="absolute h-0.5 rounded-full bg-primary"
                 style={{
-                  width: `${
-                    (leverageValue / (leverageOptions.length - 1)) * 100
-                  }%`,
+                  width: `${(leverageValue / (leverageOptions.length - 1)) * 100
+                    }%`,
                 }}
               />
               <div
                 className="absolute h-3 w-3 rounded-full border-2 border-primary bg-background -translate-x-1/2 shadow-lg group-hover:scale-110 transition-transform z-10"
                 style={{
-                  left: `${
-                    (leverageValue / (leverageOptions.length - 1)) * 100
-                  }%`,
+                  left: `${(leverageValue / (leverageOptions.length - 1)) * 100
+                    }%`,
                 }}
               />
               <div className="absolute w-full flex justify-between px-0">
@@ -239,27 +297,10 @@ export function TradeForm({
           <Input
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="bg-muted/20 border-border/50 h-10 font-bold text-base pr-20"
+            className="bg-muted/20 border-border/50 h-10 font-bold text-base pr-16"
           />
-          <div
-            className="absolute right-2 top-1.5 flex items-center gap-1 border-l border-border/50 pl-2 h-7 cursor-pointer"
-            onClick={handleCurrencySwitch}
-          >
-            <span
-              className={cn(
-                "text-[11px] font-bold",
-                useSecondaryCurrency ? "text-accent" : "text-muted-foreground"
-              )}
-            >
-              {selectedCoin.symbol}
-            </span>
-            <span className="text-muted-foreground px-0.5 opacity-30">|</span>
-            <span
-              className={cn(
-                "text-[11px] font-bold",
-                useSecondaryCurrency ? "text-muted-foreground" : "text-accent"
-              )}
-            >
+          <div className="absolute right-2 top-1.5 flex items-center h-7">
+            <span className="text-[11px] font-bold text-muted-foreground">
               USDT
             </span>
           </div>
@@ -268,10 +309,7 @@ export function TradeForm({
       <div className="flex flex-col gap-2">
         <div className="flex justify-between items-center text-[11px]">
           <span className="text-accent font-bold uppercase">
-            {useSecondaryCurrency
-              ? Number.parseFloat(amount || "0").toFixed(2)
-              : (Number.parseFloat(amount || "0") * livePrice).toFixed(2)}{" "}
-            USDT{" "}
+            {Number.parseFloat(amount || "0").toFixed(2)} USDT{" "}
             <span className="text-muted-foreground font-normal">
               / {sliderValue}%
             </span>
@@ -290,13 +328,9 @@ export function TradeForm({
             );
             const newPercent = Math.max(0, Math.min(100, percent));
             setSliderValue(newPercent);
-            // Auto-adjust amount based on available balance
-            const availableBalance = 247.91;
-            const newAmount = (
-              (availableBalance * newPercent) /
-              100 /
-              livePrice
-            ).toFixed(8);
+            // Auto-adjust amount based on available balance (in USDT)
+            if (isLoading || livePrice === 0) return; // Don't adjust if price not loaded
+            const newAmount = ((availableBalance * newPercent) / 100).toFixed(2);
             setAmount(newAmount);
           }}
         >
@@ -322,13 +356,9 @@ export function TradeForm({
                 onClick={(e) => {
                   e.stopPropagation();
                   setSliderValue(i);
-                  // Auto-adjust amount based on available balance
-                  const availableBalance = 247.91;
-                  const newAmount = (
-                    (availableBalance * i) /
-                    100 /
-                    livePrice
-                  ).toFixed(8);
+                  // Auto-adjust amount based on available balance (in USDT)
+                  if (isLoading || livePrice === 0) return;
+                  const newAmount = ((availableBalance * i) / 100).toFixed(2);
                   setAmount(newAmount);
                 }}
                 className={cn(
@@ -348,7 +378,10 @@ export function TradeForm({
       {/* Buy and Sell Buttons */}
       <div className="flex flex-col gap-2">
         <Button
-          onClick={() => setActiveTab("buy")}
+          onClick={() => {
+            setActiveTab("buy");
+            handleBuy();
+          }}
           className={cn(
             "w-full text-background font-bold h-12 rounded text-base transition-all active:scale-[0.98]",
             "bg-primary hover:bg-primary/90"
@@ -360,15 +393,23 @@ export function TradeForm({
         <div className="flex flex-col gap-1.5 text-[10px]">
           <div className="flex justify-between items-center">
             <span className="text-muted-foreground">Max Cost</span>
-            <span className="font-bold text-foreground">
-              {(Number.parseFloat(amount || "0") * livePrice).toFixed(2)} USDT
-            </span>
+            {isLoading || livePrice === 0 ? (
+              <div className="h-4 w-16 bg-muted animate-pulse rounded" />
+            ) : (
+              <span className="font-bold text-foreground">
+                {(Number.parseFloat(amount || "0") * livePrice).toFixed(2)} USDT
+              </span>
+            )}
           </div>
           <div className="flex justify-between items-center">
             <span className="text-muted-foreground">Entry Price</span>
-            <span className="font-bold text-foreground">
-              {livePrice.toFixed(2)} USDT
-            </span>
+            {isLoading || livePrice === 0 ? (
+              <div className="h-4 w-16 bg-muted animate-pulse rounded" />
+            ) : (
+              <span className="font-bold text-foreground">
+                {livePrice.toFixed(2)} USDT
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -376,7 +417,10 @@ export function TradeForm({
       {/* Sell Button Section */}
       <div className="flex flex-col gap-2">
         <Button
-          onClick={() => setActiveTab("sell")}
+          onClick={() => {
+            setActiveTab("sell");
+            handleSell();
+          }}
           className={cn(
             "w-full text-background font-bold h-12 rounded text-base transition-all active:scale-[0.98]",
             "bg-secondary hover:bg-secondary/90"
@@ -388,15 +432,23 @@ export function TradeForm({
         <div className="flex flex-col gap-1.5 text-[10px]">
           <div className="flex justify-between items-center">
             <span className="text-muted-foreground">Max Return</span>
-            <span className="font-bold text-foreground">
-              {(Number.parseFloat(amount || "0") * livePrice).toFixed(2)} USDT
-            </span>
+            {isLoading || livePrice === 0 ? (
+              <div className="h-4 w-16 bg-muted animate-pulse rounded" />
+            ) : (
+              <span className="font-bold text-foreground">
+                {(Number.parseFloat(amount || "0") * livePrice).toFixed(2)} USDT
+              </span>
+            )}
           </div>
           <div className="flex justify-between items-center">
             <span className="text-muted-foreground">Exit Price</span>
-            <span className="font-bold text-foreground">
-              {livePrice.toFixed(2)} USDT
-            </span>
+            {isLoading || livePrice === 0 ? (
+              <div className="h-4 w-16 bg-muted animate-pulse rounded" />
+            ) : (
+              <span className="font-bold text-foreground">
+                {livePrice.toFixed(2)} USDT
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -404,7 +456,7 @@ export function TradeForm({
       <div className="flex justify-between text-[11px] mt-1">
         <span className="text-muted-foreground">Avbl</span>
         <span className="font-bold">
-          247.91 <span className="text-muted-foreground font-medium">USDT</span>
+          {availableBalance.toFixed(2)} <span className="text-muted-foreground font-medium">USDT</span>
         </span>
       </div>
     </div>

@@ -1,397 +1,281 @@
 "use client";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { GlobalHeader } from "@/components/global-header";
+import { PortfolioSummary } from "@/components/home/portfolio-summary";
+import { PortfolioCard } from "@/components/home/portfolio-card";
+import { WatchlistItem } from "@/components/home/watchlist-item";
+import { Sparkline } from "@/components/home/sparkline";
 import { Card } from "@/components/ui/card";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import Link from "next/link";
+import Image from "next/image";
 import {
-  Bell,
-  ArrowUp,
-  ArrowDown,
-  Home as HomeIcon,
-  Wallet,
-  ArrowLeftRight,
-  BarChart3,
-  Settings,
-  Filter,
-  Send,
+  ChevronRight,
   TrendingUp,
   TrendingDown,
-  ChevronRight,
+  Star,
+  Hexagon,
 } from "lucide-react";
-import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { getMarketCoins, getAllCoinSymbols, getCoinBySymbol } from "@/lib/coins";
+import { useMultipleBinanceWebSockets } from "@/hooks/use-multiple-binance-websockets";
+import { useBalanceStore } from "@/lib/balance-store";
 
-// Extended market data with more coins
-const MARKET_DATA: Array<{
+// Get market coins from single source of truth
+const CRYPTO_COINS = getMarketCoins();
+
+// Portfolio holdings - using coin data from constants
+const PORTFOLIO_HOLDINGS = [
+  {
+    symbol: "BTC",
+    name: getCoinBySymbol("BTC")?.name || "Bitcoin",
+    amount: "0.125",
+    value: "$13,408.32",
+    change: "+2.5%",
+    trend: "up" as const,
+    icon: getCoinBySymbol("BTC")?.icon || "₿",
+  },
+  {
+    symbol: "ETH",
+    name: getCoinBySymbol("ETH")?.name || "Ethereum",
+    amount: "3.47",
+    value: "$13,332.26",
+    change: "+1.8%",
+    trend: "up" as const,
+    icon: getCoinBySymbol("ETH")?.icon || "Ξ",
+  },
+  {
+    symbol: "SOL",
+    name: getCoinBySymbol("SOL")?.name || "Solana",
+    amount: "45.2",
+    value: "$8,335.78",
+    trend: "up" as const,
+    change: "+4.2%",
+    icon: getCoinBySymbol("SOL")?.icon || "◎",
+  },
+];
+
+// Trending coins (top gainers) - using coin data from constants
+// Get top 3 coins with positive trends from ALL_COINS
+const TRENDING_COINS = ["ADA", "SOL", "ETH"].map((symbol) => {
+  const coin = getCoinBySymbol(symbol);
+  if (!coin) return null;
+
+  return {
+    symbol: coin.symbol,
+    name: coin.name,
+    price: coin.price ? `$${coin.price}` : "$0.00",
+    change: coin.change || "+0.00%",
+    trend: (coin.trend || "up") as "up" | "down",
+    icon: coin.icon,
+    logoUrl: coin.logoUrl,
+  };
+}).filter(Boolean) as Array<{
   symbol: string;
   name: string;
   price: string;
   change: string;
-  changePercent: string;
   trend: "up" | "down";
   icon: string;
-  marketCap: string;
-}> = [
-    {
-      symbol: "BTC",
-      name: "Bitcoin",
-      price: "32,811.00",
-      change: "-761.1",
-      changePercent: "-2.27%",
-      trend: "down",
-      icon: "₿",
-      marketCap: "$2.1T",
-    },
-    {
-      symbol: "ETH",
-      name: "Ethereum",
-      price: "2,489.10",
-      change: "+102.2",
-      changePercent: "+3.95%",
-      trend: "up",
-      icon: "Ξ",
-      marketCap: "$468B",
-    },
-    {
-      symbol: "USDT",
-      name: "Tether",
-      price: "1.00",
-      change: "-0.1",
-      changePercent: "-0.1%",
-      trend: "down",
-      icon: "₮",
-      marketCap: "$95B",
-    },
-    {
-      symbol: "SOL",
-      name: "Solana",
-      price: "184.42",
-      change: "+8.5",
-      changePercent: "+4.82%",
-      trend: "up",
-      icon: "◎",
-      marketCap: "$82.5B",
-    },
-    {
-      symbol: "BNB",
-      name: "BNB",
-      price: "612.30",
-      change: "-12.4",
-      changePercent: "-1.98%",
-      trend: "down",
-      icon: "BNB",
-      marketCap: "$92B",
-    },
-    {
-      symbol: "ADA",
-      name: "Cardano",
-      price: "0.52",
-      change: "+0.03",
-      changePercent: "+6.12%",
-      trend: "up",
-      icon: "ADA",
-      marketCap: "$18.5B",
-    },
-    {
-      symbol: "XRP",
-      name: "Ripple",
-      price: "0.64",
-      change: "-0.02",
-      changePercent: "-3.03%",
-      trend: "down",
-      icon: "XRP",
-      marketCap: "$35B",
-    },
-    {
-      symbol: "DOGE",
-      name: "Dogecoin",
-      price: "0.15",
-      change: "+0.01",
-      changePercent: "+7.14%",
-      trend: "up",
-      icon: "DOGE",
-      marketCap: "$21B",
-    },
-  ];
-
-// User's portfolio holdings
-const PORTFOLIO_HOLDINGS: Array<{
-  symbol: string;
-  name: string;
-  amount: string;
-  value: string;
-  change: string;
-  trend: "up" | "down";
-  icon: string;
-}> = [
-    {
-      symbol: "BTC",
-      name: "Bitcoin",
-      amount: "0.125",
-      value: "$4,101.38",
-      change: "+2.5%",
-      trend: "up",
-      icon: "₿",
-    },
-    {
-      symbol: "ETH",
-      name: "Ethereum",
-      amount: "0.47",
-      value: "$1,169.88",
-      change: "-1.2%",
-      trend: "down",
-      icon: "Ξ",
-    },
-  ];
-
-// Simple sparkline component with jagged trend line
-function Sparkline({ trend }: { trend: "up" | "down" }) {
-  const points = trend === "up"
-    ? "0,14 3,12 5,10 7,8 9,6 11,4 13,3 15,2 17,1 20,0"
-    : "0,2 3,4 5,6 7,8 9,10 11,12 13,13 15,14 17,15 20,16";
-
-  const color = trend === "up"
-    ? "oklch(0.75 0.15 150)" // Primary green
-    : "oklch(0.65 0.18 30)"; // Secondary red/orange
-
-  return (
-    <svg
-      width="40"
-      height="16"
-      viewBox="0 0 40 16"
-      className="overflow-visible"
-    >
-      <polyline
-        points={points}
-        fill="none"
-        stroke={color}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+  logoUrl?: string;
+}>;
 
 export default function Home() {
-  const totalPortfolioValue = "$5,271.39";
-  const portfolioChange = "+130.62%";
+  const getFormattedTotalBalance = useBalanceStore((state) => state.getFormattedTotalBalance);
+  const totalPortfolioValue = getFormattedTotalBalance();
+  const portfolioChange = "+8.78%";
   const portfolioChangeAmount = "+$2,979.23";
+
+  // Get all symbols for live data from single source of truth
+  const allSymbols = getAllCoinSymbols();
+
+  // Use multiple WebSocket connections for all coins
+  const { data: liveData, isLoading } = useMultipleBinanceWebSockets(allSymbols);
 
   return (
     <main className="flex min-h-screen flex-col bg-background text-foreground max-w-md mx-auto border-x border-border/50 pb-20">
-      {/* User Profile and Portfolio Section */}
-      <div className="p-4 space-y-4">
-        {/* Top Bar - Profile and Notifications */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Avatar className="h-12 w-12 border-2 border-primary/30">
-              <AvatarImage src="/placeholder-user.jpg" alt="User" />
-              <AvatarFallback className="bg-primary/20 text-primary font-bold">
-                TT
-              </AvatarFallback>
-            </Avatar>
-            <div>
-              <div className="font-semibold text-sm">Tyrone Tremblay</div>
-              <div className="text-xs text-muted-foreground">
-                hello@tyrone.com
-              </div>
-            </div>
-          </div>
-          <div className="relative">
-            <Bell className="h-5 w-5 text-muted-foreground hover:text-primary transition-colors cursor-pointer" />
-            <div className="absolute -top-1 -right-1 h-2 w-2 bg-secondary rounded-full ring-2 ring-background" />
-          </div>
-        </div>
+      {/* Global Header */}
+      <GlobalHeader
+        userName="Dianne Russell"
+        userId="492-482-923"
+        avatarUrl="/placeholder-user.jpg"
+        avatarFallback="DR"
+      />
 
-        {/* Portfolio Summary Card */}
-        <Card className="bg-gradient-to-br from-card to-card/80 border-primary/20 p-4 space-y-3">
-          <div className="text-xs uppercase tracking-wider text-muted-foreground">
-            Total Portfolio Value
-          </div>
-          <div className="flex items-baseline justify-between">
-            <div className="text-3xl font-bold">{totalPortfolioValue}</div>
-            <div className="text-right">
-              <div className="text-sm font-semibold text-primary flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" />
-                {portfolioChange}
-              </div>
-              <div className="text-xs text-primary">{portfolioChangeAmount}</div>
-            </div>
-          </div>
-        </Card>
+      {/* Total Portfolio Section */}
+      <div className="py-6">
+        <PortfolioSummary
+          totalValue={totalPortfolioValue}
+          changeAmount={portfolioChangeAmount}
+          changePercent={portfolioChange}
+        />
+      </div>
 
-        {/* Action Buttons - Deposit, Send, Withdraw */}
-        <div className="grid grid-cols-3 gap-2">
-          <Button
-            variant="outline"
-            className="h-12 border-border/50 hover:bg-primary/10 hover:border-primary/50 transition-all group"
-          >
-            <ArrowDown className="h-4 w-4 mr-2 group-hover:text-primary transition-colors" />
-            <span className="text-xs font-medium">Deposit</span>
-          </Button>
-          <Button
-            variant="outline"
-            className="h-12 border-border/50 hover:bg-accent/10 hover:border-accent/50 transition-all group"
-          >
-            <Send className="h-4 w-4 mr-2 group-hover:text-accent transition-colors" />
-            <span className="text-xs font-medium">Send</span>
-          </Button>
-          <Button
-            variant="outline"
-            className="h-12 border-border/50 hover:bg-secondary/10 hover:border-secondary/50 transition-all group"
-          >
-            <ArrowUp className="h-4 w-4 mr-2 group-hover:text-secondary transition-colors" />
-            <span className="text-xs font-medium">Withdraw</span>
-          </Button>
+      {/* Quick Stats */}
+      <div className="px-4 mb-6">
+        <div className="grid grid-cols-3 gap-3">
+          {/* 24h Volume */}
+          <Card className="p-4 bg-gradient-to-br from-primary/10 via-primary/5 to-muted/40 border-primary/20 hover:border-primary/40 transition-all relative overflow-hidden group">
+            <div className="absolute top-0 right-0 w-16 h-16 bg-primary/10 rounded-full blur-xl -mr-8 -mt-8 group-hover:bg-primary/20 transition-colors" />
+            <div className="relative z-10">
+              <div className="text-[10px] text-muted-foreground mb-1.5 font-medium">24h Volume</div>
+              <div className="text-sm font-bold">$68.9B</div>
+            </div>
+          </Card>
+
+          {/* Market Cap */}
+          <Card className="p-4 bg-gradient-to-br from-accent/10 via-accent/5 to-muted/40 border-accent/20 hover:border-accent/40 transition-all relative overflow-hidden group">
+            <div className="absolute top-0 right-0 w-16 h-16 bg-accent/10 rounded-full blur-xl -mr-8 -mt-8 group-hover:bg-accent/20 transition-colors" />
+            <div className="relative z-10">
+              <div className="text-[10px] text-muted-foreground mb-1.5 font-medium">Market Cap</div>
+              <div className="text-sm font-bold">$2.8T</div>
+            </div>
+          </Card>
+
+          {/* Active Pairs */}
+          <Card className="p-4 bg-gradient-to-br from-primary/10 via-primary/5 to-muted/40 border-primary/20 hover:border-primary/40 transition-all relative overflow-hidden group">
+            <div className="absolute top-0 right-0 w-16 h-16 bg-primary/10 rounded-full blur-xl -mr-8 -mt-8 group-hover:bg-primary/20 transition-colors" />
+            <div className="relative z-10">
+              <div className="text-[10px] text-muted-foreground mb-1.5 font-medium">Active Pairs</div>
+              <div className="text-sm font-bold">1,247</div>
+            </div>
+          </Card>
         </div>
       </div>
 
       {/* My Portfolio Section */}
-      <div className="px-4 mb-4">
+      <div className="px-4 mb-6">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-sm font-semibold">My Portfolio</h2>
           <Link
             href="/portfolio"
             className="text-xs text-primary hover:text-primary/80 flex items-center gap-1 transition-colors"
           >
+            Show All
+            <ChevronRight className="h-3 w-3" />
+          </Link>
+        </div>
+        <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide snap-x snap-mandatory">
+          {PORTFOLIO_HOLDINGS.map((holding) => (
+            <Link
+              key={holding.symbol}
+              href={`/trade/${holding.symbol.toLowerCase()}`}
+              className="flex-shrink-0 snap-center"
+            >
+              <PortfolioCard
+                symbol={holding.symbol}
+                name={holding.name}
+                price={holding.value}
+                change={holding.change}
+                trend={holding.trend}
+                logo={
+                  <div className="h-14 w-14 rounded-full bg-primary/20 flex items-center justify-center border border-primary/30">
+                    <span className="text-xl font-bold text-primary">
+                      {holding.icon}
+                    </span>
+                  </div>
+                }
+              />
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      {/* Trending Coins Section */}
+      <div className="px-4 mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="h-4 w-4 text-primary" />
+            <h2 className="text-sm font-semibold">Trending</h2>
+          </div>
+          <Link
+            href="/trending"
+            className="text-xs text-primary hover:text-primary/80 flex items-center gap-1 transition-colors"
+          >
             View All
             <ChevronRight className="h-3 w-3" />
           </Link>
         </div>
-        <div className="space-y-2">
-          {PORTFOLIO_HOLDINGS.map((holding) => {
-            const isPositive = holding.change.startsWith("+");
-            const trendColor = isPositive ? "text-primary" : "text-secondary";
+        <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide snap-x snap-mandatory">
+          {TRENDING_COINS.map((coin) => {
+            const liveCoinData = liveData[coin.symbol];
+            const price = liveCoinData?.price || 0;
+            const changePercent = liveCoinData?.changePercent || 0;
 
-            return (
-              <Card
-                key={holding.symbol}
-                className="p-3 border-border/50 hover:bg-muted/30 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0 border border-primary/30">
-                      <span className="text-lg font-bold text-primary">
-                        {holding.icon}
-                      </span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <div className="font-semibold text-sm">{holding.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {holding.symbol}
-                        </div>
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-0.5">
-                        {holding.amount} {holding.symbol}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right flex-shrink-0">
-                    <div className="text-sm font-bold">{holding.value}</div>
-                    <div className={cn("text-xs font-medium", trendColor)}>
-                      {holding.change}
-                    </div>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      </div>
+            const isPositive = changePercent >= 0;
+            const trendColor = isPositive ? "text-primary" : "text-red-500";
 
-      {/* Promotional Banner */}
-      <div className="px-4 mb-4">
-        <Card className="bg-gradient-to-r from-primary/10 via-accent/10 to-primary/10 border-primary/20 p-4 relative overflow-hidden">
-          <div className="relative z-10 text-center text-sm font-medium">
-            Invite a friend, both receive $10 in BTC
-          </div>
-          <div className="absolute inset-0 opacity-[0.03]">
-            <svg
-              width="100%"
-              height="100%"
-              viewBox="0 0 300 80"
-              preserveAspectRatio="none"
-              className="absolute inset-0"
-            >
-              <path
-                d="M0,40 Q75,20 150,40 T300,40"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M0,50 Q75,30 150,50 T300,50"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-            </svg>
-          </div>
-        </Card>
-      </div>
+            const formattedPrice = price > 0
+              ? price < 1
+                ? `$${price.toLocaleString(undefined, { maximumFractionDigits: 4, minimumFractionDigits: 2 })}`
+                : `$${price.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`
+              : coin.price;
 
-      {/* Market Section */}
-      <div className="flex-1 px-4">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-semibold">Market</h2>
-          <div className="flex items-center gap-2">
-            <Filter className="h-4 w-4 text-muted-foreground hover:text-primary transition-colors cursor-pointer" />
-          </div>
-        </div>
-
-        <div className="space-y-2 pb-4">
-          {MARKET_DATA.map((coin) => {
-            const isPositive = coin.change.startsWith("+");
-            const trendColor = isPositive ? "text-primary" : "text-secondary";
+            const formattedChange = changePercent !== 0
+              ? `${changePercent >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`
+              : coin.change;
 
             return (
               <Link
                 key={coin.symbol}
                 href={`/trade/${coin.symbol.toLowerCase()}`}
+                className="flex-shrink-0 snap-center"
               >
-                <Card className="p-4 border-border/50 hover:bg-muted/30 hover:border-primary/30 transition-all cursor-pointer group">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                      {/* Coin Icon */}
-                      <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0 border border-primary/30 group-hover:border-primary/60 transition-colors">
-                        <span className="text-lg font-bold text-primary">
-                          {coin.icon}
-                        </span>
-                      </div>
+                <Card className={cn(
+                  "p-4 border-border/50 hover:border-primary/30 transition-all min-w-[160px] relative overflow-hidden",
+                  isPositive
+                    ? "bg-gradient-to-br from-primary/10 via-primary/5 to-muted/40"
+                    : "bg-gradient-to-br from-red-500/10 via-red-500/5 to-muted/40"
+                )}>
+                  {/* Background Visual Effects */}
+                  <div className="absolute inset-0 pointer-events-none">
+                    <div className={cn(
+                      "absolute top-0 right-0 w-20 h-20 rounded-full blur-xl opacity-20",
+                      isPositive ? "bg-primary/15" : "bg-red-500/15"
+                    )} />
+                  </div>
 
-                      {/* Coin Info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <div className="font-semibold text-sm">{coin.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {coin.symbol}
-                          </div>
+                  <div className="relative z-10 space-y-3">
+                    {/* Top: Logo and Symbol */}
+                    <div className="flex items-center justify-between">
+                      {coin.logoUrl ? (
+                        <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center border border-border/50 overflow-hidden flex-shrink-0">
+                          <Image
+                            src={coin.logoUrl}
+                            alt={coin.name}
+                            width={40}
+                            height={40}
+                            className="w-full h-full object-cover"
+                            unoptimized
+                          />
                         </div>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          <div className="text-sm font-bold">
-                            ${coin.price}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground">
-                            {coin.marketCap}
-                          </div>
+                      ) : (
+                        <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center border border-primary/30">
+                          <span className="text-base font-bold text-primary">
+                            {coin.icon}
+                          </span>
+                        </div>
+                      )}
+                      <div className="text-right">
+                        <div className="text-xs font-semibold">{coin.symbol}</div>
+                        <div className="text-[9px] text-muted-foreground mt-0.5">
+                          {coin.name}
                         </div>
                       </div>
                     </div>
 
-                    {/* Price Change and Trend */}
-                    <div className="flex items-center gap-3 flex-shrink-0">
-                      <div className="text-right">
-                        <div className={cn("text-sm font-semibold", trendColor)}>
-                          {coin.change}
-                        </div>
-                        <div className={cn("text-xs font-medium", trendColor)}>
-                          {coin.changePercent}
-                        </div>
+                    {/* Bottom: Price and Change */}
+                    <div className="space-y-1">
+                      <div className="text-sm font-bold">
+                        {isLoading && !liveCoinData ? "Loading..." : formattedPrice}
                       </div>
-                      <div className="flex-shrink-0">
-                        <Sparkline trend={coin.trend} />
+                      <div className={cn("text-xs font-medium flex items-center gap-1", trendColor)}>
+                        {isPositive ? (
+                          <TrendingUp className={cn("h-3 w-3", trendColor)} />
+                        ) : (
+                          <TrendingDown className={cn("h-3 w-3", trendColor)} />
+                        )}
+                        {isLoading && !liveCoinData ? "..." : formattedChange}
                       </div>
                     </div>
                   </div>
@@ -402,49 +286,135 @@ export default function Home() {
         </div>
       </div>
 
-      {/* Bottom Navigation */}
-      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md border-t border-border/50 bg-background/95 backdrop-blur z-50">
-        <div className="flex items-center justify-around px-2 py-2">
+      {/* Market Section - All Coins */}
+      <div className="px-4 mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-sm font-semibold">Market</h2>
           <Link
-            href="/"
-            className="flex flex-col items-center gap-1 px-3 py-2 rounded-lg hover:bg-muted/30 transition-colors"
+            href="/market"
+            className="text-xs text-primary hover:text-primary/80 flex items-center gap-1 transition-colors"
           >
-            <HomeIcon className="h-5 w-5 text-primary" />
-            <span className="text-xs font-medium text-primary">Home</span>
+            Show All
+            <ChevronRight className="h-3 w-3" />
           </Link>
-          <Link
-            href="/wallet"
-            className="flex flex-col items-center gap-1 px-3 py-2 rounded-lg hover:bg-muted/30 transition-colors"
-          >
-            <Wallet className="h-5 w-5 text-muted-foreground" />
-            <span className="text-xs font-medium text-muted-foreground">
-              Wallet
-            </span>
-          </Link>
-          <Link
-            href="/trade"
-            className="flex items-center justify-center h-14 w-14 rounded-full bg-secondary hover:bg-secondary/90 transition-colors shadow-lg -mt-2"
-          >
-            <ArrowLeftRight className="h-6 w-6 text-secondary-foreground" />
-          </Link>
-          <Link
-            href="/analytics"
-            className="flex flex-col items-center gap-1 px-3 py-2 rounded-lg hover:bg-muted/30 transition-colors"
-          >
-            <BarChart3 className="h-5 w-5 text-muted-foreground" />
-            <span className="text-xs font-medium text-muted-foreground">
-              Analytics
-            </span>
-          </Link>
-          <Link
-            href="/settings"
-            className="flex flex-col items-center gap-1 px-3 py-2 rounded-lg hover:bg-muted/30 transition-colors"
-          >
-            <Settings className="h-5 w-5 text-muted-foreground" />
-            <span className="text-xs font-medium text-muted-foreground">
-              Settings
-            </span>
-          </Link>
+        </div>
+        <div className="space-y-3">
+          {CRYPTO_COINS.map((coin) => {
+            const liveCoinData = liveData[coin.symbol];
+            const price = liveCoinData?.price || 0;
+            const changePercent = liveCoinData?.changePercent || 0;
+            const volume = liveCoinData?.volume || coin.volume;
+
+            const isPositive = changePercent >= 0;
+            const trendColor = isPositive ? "text-primary" : "text-red-500";
+            const trend = isPositive ? "up" as const : "down" as const;
+
+            const formattedPrice = price > 0
+              ? price < 1
+                ? `$${price.toLocaleString(undefined, { maximumFractionDigits: 4, minimumFractionDigits: 2 })}`
+                : `$${price.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`
+              : coin.price;
+
+            const formattedChange = changePercent !== 0
+              ? `${changePercent >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`
+              : coin.change;
+
+            const changeAmount = price > 0 && liveCoinData
+              ? `${changePercent >= 0 ? '+' : ''}${(price * changePercent / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+              : coin.changeAmount;
+
+            return (
+              <Link
+                key={coin.symbol}
+                href={`/trade/${coin.symbol.toLowerCase()}`}
+              >
+                <Card className="p-4 bg-muted/40 border-border/50 hover:bg-muted/60 hover:border-primary/30 transition-all cursor-pointer group my-2">
+                  <div className="flex items-center justify-between gap-4">
+                    {/* Left Section */}
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      {/* Coin Icon/Logo */}
+                      {coin.logoUrl ? (
+                        <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center flex-shrink-0 border border-border/50 overflow-hidden">
+                          <Image
+                            src={coin.logoUrl}
+                            alt={coin.name}
+                            width={48}
+                            height={48}
+                            className="w-full h-full object-cover"
+                            unoptimized
+                          />
+                        </div>
+                      ) : (
+                        <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center flex-shrink-0 border border-border/50">
+                          <span className="text-xl font-bold text-primary">
+                            {coin.icon}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Coin Info */}
+                      <div className="flex-1 min-w-0">
+                        {/* Top Row: Symbol, Star, Badge */}
+                        <div className="flex items-center gap-2 mb-1">
+                          <div className="font-bold text-base text-foreground">{coin.symbol}</div>
+                          <Star className="h-4 w-4 text-muted-foreground hover:text-primary transition-colors cursor-pointer" />
+                          <div className="px-2 py-0.5 rounded bg-primary/20 border border-primary/30">
+                            <span className="text-[9px] font-medium text-primary">NATIVE</span>
+                          </div>
+                        </div>
+
+                        {/* Middle Row: Name with dot and Trading Pair */}
+                        <div className="flex items-center gap-1.5 mb-1.5">
+                          <div className="h-1.5 w-1.5 rounded-full bg-primary" />
+                          <span className="text-xs text-muted-foreground">{coin.name}</span>
+                          <span className="text-xs text-muted-foreground">•</span>
+                          <span className="text-xs text-muted-foreground">{coin.symbol}/USDT</span>
+                        </div>
+
+                        {/* Bottom Row: Volume */}
+                        <div className="flex items-center gap-1.5">
+                          <Hexagon className="h-3 w-3 text-primary" />
+                          <span className="text-[10px] text-muted-foreground">Volume:</span>
+                          <span className="text-[10px] font-medium text-primary">High</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right Section */}
+                    <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
+                      {/* Price */}
+                      <div className="text-lg font-bold text-foreground">
+                        {isLoading && !liveCoinData ? "Loading..." : formattedPrice}
+                      </div>
+
+                      {/* Price Change */}
+                      <div className={cn("flex items-center gap-1 text-sm font-medium", trendColor)}>
+                        {isPositive ? (
+                          <TrendingUp className="h-4 w-4" />
+                        ) : (
+                          <TrendingDown className="h-4 w-4" />
+                        )}
+                        <span>
+                          {isLoading && !liveCoinData ? "..." : changeAmount}
+                        </span>
+                        <span className="text-xs">
+                          ({isLoading && !liveCoinData ? "..." : formattedChange})
+                        </span>
+                      </div>
+
+                      {/* 24h Volume */}
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <span className="text-[10px] text-muted-foreground">24h:</span>
+                        <span className="text-[10px] font-medium text-foreground">
+                          {isLoading && !liveCoinData ? "..." : `$${volume}`}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              </Link>
+            );
+          })}
         </div>
       </div>
     </main>

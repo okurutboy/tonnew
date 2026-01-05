@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 
 export interface Coin {
   symbol: string;
@@ -27,7 +28,14 @@ const DEFAULT_COIN: Coin = {
   low: "105,200.50",
 };
 
-export const useCoinStore = create<CoinStore>((set) => ({
-  selectedCoin: DEFAULT_COIN,
-  setSelectedCoin: (coin) => set({ selectedCoin: coin }),
-}));
+export const useCoinStore = create<CoinStore>()(
+  persist(
+    (set) => ({
+      selectedCoin: DEFAULT_COIN,
+      setSelectedCoin: (coin) => set({ selectedCoin: coin }),
+    }),
+    {
+      name: "selected-coin-storage",
+    }
+  )
+);

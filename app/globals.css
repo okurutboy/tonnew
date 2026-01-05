@@ -75,8 +75,8 @@
 }
 
 @theme inline {
-  --font-sans: "Geist", "Geist Fallback";
-  --font-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-sans: var(--font-pt-sans), "PT Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Courier New", monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -126,4 +126,40 @@
 
 .trade-slider-thumb {
   @apply h-4 w-4 rounded-full border-2 border-primary bg-background shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
+}
+
+.home-gradient-bg {
+  background: linear-gradient(
+    to bottom,
+    oklch(0.20 0.06 260) 0%,
+    oklch(0.18 0.05 260) 20%,
+    oklch(0.15 0.03 260) 50%,
+    oklch(0.12 0.02 260) 100%
+  );
+  position: relative;
+}
+
+.home-gradient-bg::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  height: 60%;
+  background: radial-gradient(
+    ellipse at top center,
+    oklch(0.22 0.08 260) 0%,
+    transparent 70%
+  );
+  pointer-events: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }
